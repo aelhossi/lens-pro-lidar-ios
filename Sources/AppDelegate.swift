@@ -1,0 +1,19 @@
+import UIKit
+
+@main
+final class AppDelegate: UIResponder, UIApplicationDelegate {
+    var window: UIWindow?
+
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+    ) -> Bool {
+        UIApplication.shared.isIdleTimerDisabled = true
+        let win = UIWindow(frame: UIScreen.main.bounds)
+        win.backgroundColor = .black
+        win.rootViewController = LiDARBridgeViewController()
+        win.makeKeyAndVisible()
+        self.window = win
+        return true
+    }
+}
