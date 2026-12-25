@@ -37,6 +37,7 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         NSCameraUsageDescription: "Lens Pro uses the camera and LiDAR scanner for pro photography, real-time 3D LiDAR measurements, hand tracking, and spatial 3D object placement."
+        NSLocationWhenInUseUsageDescription: "Lens Pro embeds GPS coordinates into photos you capture so your saved images include accurate location metadata."
         UIRequiredDeviceCapabilities:
           - arm64
           - arkit

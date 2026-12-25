@@ -4,13 +4,19 @@ import SceneKit
 import Vision
 import WebKit
 import AVFoundation
+import CoreLocation
 
-/// Fullscreen ARKit + Hardware LiDAR + Apple Vision Hand Pose engine backing the Lens Pro Web UI.
-final class LiDARBridgeViewController: UIViewController, ARSessionDelegate, WKScriptMessageHandler, WKNavigationDelegate {
+/// Fullscreen ARKit + Hardware LiDAR + Apple Vision Hand Pose + CoreLocation GPS engine backing the Lens Pro Web UI.
+final class LiDARBridgeViewController: UIViewController, ARSessionDelegate, WKScriptMessageHandler, WKNavigationDelegate, CLLocationManagerDelegate {
 
     private let webAppURL = URL(string: "https://phone-camera.cloud.run/?native=1")!
     private var arView: ARSCNView!
     private var webView: WKWebView!
+
+    private let locationManager = CLLocationManager()
+    private var gpsEnabled = true
+    private var latestLocation: CLLocation?
+    private var latestHeadingDegrees: Double?
 
     private let visionQueue = DispatchQueue(label: "com.lenspro.lidar.vision", qos: .userInteractive)
     private var handPoseRequest: VNDetectHumanHandPoseRequest = {
@@ -35,17 +41,87 @@ final class LiDARBridgeViewController: UIViewController, ARSessionDelegate, WKSc
         view.backgroundColor = .black
         setupARView()
         setupWebView()
+        setupLocationManager()
         startARSession()
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         startARSession()
+        if gpsEnabled {
+            startLocationUpdatesIfAuthorized()
+        }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         arView.session.pause()
+        locationManager.stopUpdatingLocation()
+        locationManager.stopUpdatingHeading()
+    }
+
+    // MARK: - CoreLocation GPS & True Heading Setup
+
+    private func setupLocationManager() {
+        locationManager.delegate = self
+        locationManager.desiredAccuracy = kCLLocationAccuracyBest
+        locationManager.distanceFilter = 2.0
+        locationManager.requestWhenInUseAuthorization()
+        startLocationUpdatesIfAuthorized()
+    }
+
+    private func startLocationUpdatesIfAuthorized() {
+        guard gpsEnabled else { return }
+        let status = locationManager.authorizationStatus
+        if status == .authorizedWhenInUse || status == .authorizedAlways {
+            locationManager.startUpdatingLocation()
+            if CLLocationManager.headingAvailable() {
+                locationManager.startUpdatingHeading()
+            }
+        } else if status == .notDetermined {
+            locationManager.requestWhenInUseAuthorization()
+        }
+    }
+
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        startLocationUpdatesIfAuthorized()
+    }
+
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let loc = locations.last, loc.horizontalAccuracy >= 0 else { return }
+        latestLocation = loc
+        pushLatestGpsToWeb()
+    }
+
+    func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
+        let hdg = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
+        if hdg >= 0 {
+            latestHeadingDegrees = hdg
+            pushLatestGpsToWeb()
+        }
+    }
+
+    private func pushLatestGpsToWeb() {
+        guard webReady, gpsEnabled, let loc = latestLocation else { return }
+        var payload: [String: Any] = [
+            "latitude": loc.coordinate.latitude,
+            "longitude": loc.coordinate.longitude,
+            "accuracy": loc.horizontalAccuracy,
+            "timestamp": loc.timestamp.timeIntervalSince1970 * 1000.0
+        ]
+        if loc.verticalAccuracy >= 0 {
+            payload["altitude"] = loc.altitude
+        }
+        if let hdg = latestHeadingDegrees, hdg >= 0 {
+            payload["heading"] = hdg
+        } else if loc.course >= 0 {
+            payload["heading"] = loc.course
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: payload, options: []),
+              let jsonStr = String(data: data, encoding: .utf8) else { return }
+        DispatchQueue.main.async { [weak self] in
+            self?.webView.evaluateJavaScript("window.__onNativeGPSUpdate && window.__onNativeGPSUpdate(\(jsonStr));", completionHandler: nil)
+        }
     }
 
     // MARK: - ARKit + Hardware LiDAR Setup
@@ -122,6 +198,7 @@ final class LiDARBridgeViewController: UIViewController, ARSessionDelegate, WKSc
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         webReady = true
+        pushLatestGpsToWeb()
     }
 
     // MARK: - ARSessionDelegate (60fps ARKit + LiDAR + Neural Engine Hand Tracking)
@@ -390,8 +467,37 @@ final class LiDARBridgeViewController: UIViewController, ARSessionDelegate, WKSc
         case "cameraControls":
             applyHardwareCameraControls(body)
 
+        case "setGpsEnabled":
+            let enabled = (body["enabled"] as? Bool) ?? true
+            gpsEnabled = enabled
+            if enabled {
+                startLocationUpdatesIfAuthorized()
+                pushLatestGpsToWeb()
+            } else {
+                locationManager.stopUpdatingLocation()
+                locationManager.stopUpdatingHeading()
+            }
+
         case "captureSnapshot":
-            let snap = arView.snapshot()
+            var snap = arView.snapshot()
+            if let rx = body["x"] as? Double,
+               let ry = body["y"] as? Double,
+               let rw = body["w"] as? Double,
+               let rh = body["h"] as? Double,
+               rw > 0.05, rh > 0.05,
+               let cg = snap.cgImage {
+                let fullW = Double(cg.width)
+                let fullH = Double(cg.height)
+                let cropRect = CGRect(
+                    x: max(0.0, rx * fullW),
+                    y: max(0.0, ry * fullH),
+                    width: min(fullW, rw * fullW),
+                    height: min(fullH, rh * fullH)
+                ).integral
+                if cropRect.width > 16, cropRect.height > 16, let croppedCg = cg.cropping(to: cropRect) {
+                    snap = UIImage(cgImage: croppedCg, scale: snap.scale, orientation: snap.imageOrientation)
+                }
+            }
             if let jpg = snap.jpegData(compressionQuality: 0.92) {
                 let b64 = jpg.base64EncodedString()
                 webView.evaluateJavaScript("window.__onNativeCameraSnapshot && window.__onNativeCameraSnapshot('data:image/jpeg;base64,\(b64)');", completionHandler: nil)
