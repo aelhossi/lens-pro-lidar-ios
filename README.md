@@ -1,6 +1,6 @@
 # Lens Pro LiDAR — iOS Hardware LiDAR + ARKit Wrapper
 
-Native iOS Swift wrapper (`ARSession` + `.smoothedSceneDepth` LiDAR + Apple Neural Engine 21-Point Hand Pose + `AVCaptureDevice` manual pro camera controls) for **https://phone-camera.cloud.run**.
+Native iOS Swift wrapper (`ARSession` + `.smoothedSceneDepth` LiDAR + Apple Neural Engine 21-Point Hand Pose + `AVCaptureDevice` manual pro camera controls) for **https://phone-camera.cloud.run** (companion web repository: **[aelhossi/lens-pro-vision-web](https://github.com/aelhossi/lens-pro-vision-web)**).
 
 ## What This App Unlocks on iPhone Pro
 - **True 60 fps Hardware LiDAR Depth (`sceneDepth` & `.mesh` reconstruction)**: Streams real millimeter-accurate LiDAR distances and 3D world raycasts directly into the **Measure** and **Spatial 3D** tabs of `https://phone-camera.cloud.run`.

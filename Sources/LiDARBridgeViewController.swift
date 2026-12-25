@@ -252,7 +252,7 @@ final class LiDARBridgeViewController: UIViewController, ARSessionDelegate, WKSc
             let pos = first.worldTransform.columns.3
             let camPos = camWorld.columns.3
             let dist = simd_distance(simd_float3(pos.x, pos.y, pos.z), simd_float3(camPos.x, camPos.y, camPos.z))
-            return ["x": pos.x, "y": pos.y, "z": pos.z, "distM": dist, "source": "lidar-mesh"]
+            return ["x": safeDouble(pos.x), "y": safeDouble(pos.y), "z": safeDouble(pos.z), "distM": safeDouble(dist), "source": "lidar-mesh"]
         }
 
         if let query = arView.raycastQuery(from: pt, allowing: .estimatedPlane, alignment: .any),
@@ -260,7 +260,7 @@ final class LiDARBridgeViewController: UIViewController, ARSessionDelegate, WKSc
             let pos = first.worldTransform.columns.3
             let camPos = camWorld.columns.3
             let dist = simd_distance(simd_float3(pos.x, pos.y, pos.z), simd_float3(camPos.x, camPos.y, camPos.z))
-            return ["x": pos.x, "y": pos.y, "z": pos.z, "distM": dist, "source": "lidar-plane"]
+            return ["x": safeDouble(pos.x), "y": safeDouble(pos.y), "z": safeDouble(pos.z), "distM": safeDouble(dist), "source": "lidar-plane"]
         }
 
         // Unproject direct LiDAR depth pixel into 3D world space if raycast had no plane yet!
@@ -276,7 +276,7 @@ final class LiDARBridgeViewController: UIViewController, ARSessionDelegate, WKSc
                 let worldDir = simd_normalize(simd_float3(worldDir4.x, worldDir4.y, worldDir4.z))
                 let camPos = simd_float3(camWorld.columns.3.x, camWorld.columns.3.y, camWorld.columns.3.z)
                 let hit = camPos + worldDir * d
-                return ["x": hit.x, "y": hit.y, "z": hit.z, "distM": d, "source": "lidar-depth"]
+                return ["x": safeDouble(hit.x), "y": safeDouble(hit.y), "z": safeDouble(hit.z), "distM": safeDouble(d), "source": "lidar-depth"]
             }
         }
         return nil
@@ -456,12 +456,16 @@ final class LiDARBridgeViewController: UIViewController, ARSessionDelegate, WKSc
 
     // MARK: - Helpers
 
-    private func matrixToArray(_ m: simd_float4x4) -> [Float] {
+    private func safeDouble(_ v: Float) -> Double {
+        return v.isFinite ? Double(v) : 0.0
+    }
+
+    private func matrixToArray(_ m: simd_float4x4) -> [Double] {
         return [
-            m.columns.0.x, m.columns.0.y, m.columns.0.z, m.columns.0.w,
-            m.columns.1.x, m.columns.1.y, m.columns.1.z, m.columns.1.w,
-            m.columns.2.x, m.columns.2.y, m.columns.2.z, m.columns.2.w,
-            m.columns.3.x, m.columns.3.y, m.columns.3.z, m.columns.3.w
+            safeDouble(m.columns.0.x), safeDouble(m.columns.0.y), safeDouble(m.columns.0.z), safeDouble(m.columns.0.w),
+            safeDouble(m.columns.1.x), safeDouble(m.columns.1.y), safeDouble(m.columns.1.z), safeDouble(m.columns.1.w),
+            safeDouble(m.columns.2.x), safeDouble(m.columns.2.y), safeDouble(m.columns.2.z), safeDouble(m.columns.2.w),
+            safeDouble(m.columns.3.x), safeDouble(m.columns.3.y), safeDouble(m.columns.3.z), safeDouble(m.columns.3.w)
         ]
     }
 
